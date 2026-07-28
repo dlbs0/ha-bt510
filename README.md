@@ -42,6 +42,7 @@ Sensors for a given channel only appear in Home Assistant after the integration 
 - The BT510 is not supported (different sensor set/behavior), even though it shares the same manufacturer ID and, for some frames, protocol.
 - Event/alarm, button, and tamper record types are received but not exposed as entities in v1 — only measurement record types (current, temperature, voltage, ultrasonic, pressure) and battery voltage are turned into sensors.
 - Battery status is exposed as a voltage sensor only; the device's own good/bad battery classification is not surfaced as a separate entity.
+- **Initial discovery still goes through `manufacturer_data`,** not the raw advertisement: the manifest matcher requires the 0x0077 payload to start with `01 00`. Since v0.2.0 an already-configured device reads its events from the raw advertisement and no longer cares which PDU won the company-ID slot, but the very first discovery can still be delayed on a scanner that only ever surfaces the SCAN_RSP (proto 0x0003) view. Widening the matcher to any 0x0077 advertisement was considered and rejected: it would also match Laird devices this integration does not support (BT510). Workaround if discovery does not fire: add the integration manually by address.
 
 ## Credits and sources
 

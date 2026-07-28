@@ -50,8 +50,11 @@ def find_sensor_payload(raw: bytes | None) -> bytes | None:
     arrival order. Walking the AD structures ourselves makes the event the only
     thing we depend on: SCAN_RSP becomes optional extra information.
 
-    Returns None when raw data is unavailable, truncated, or carries no event;
-    callers then fall back to `manufacturer_data`.
+    Returns the first complete proto 0x0001 block, or None when the raw data is
+    unavailable or contains no such block; callers then fall back to
+    `manufacturer_data`. A truncated structure ends the walk rather than being
+    guessed at, so an event already found before the truncation is still
+    returned - the SCAN_RSP tail being cut short must not cost us the event.
     """
     if not raw:
         return None

@@ -119,6 +119,9 @@ def _handle_advertisement(
     # manufacturer_data stays the fallback.
     from_raw = find_sensor_payload(getattr(service_info, "raw", None))
     if from_raw is not None:
+        # Counts "raw gave us the event, the dict did not" - which covers both a
+        # different block (the SCAN_RSP filler) and no Laird block at all. A
+        # non-zero value means an active scanner is in the path.
         if payload != from_raw:
             runtime.counters["raw_recovered"] += 1
         payload = from_raw

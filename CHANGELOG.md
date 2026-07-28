@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.1 (2026-07-28)
+
+Follow-up to the 0.2.0 review. No behaviour changes; accuracy and coverage.
+
+- Corrected the `find_sensor_payload()` docstring: a truncated structure ends the
+  walk, but an event found *before* the truncation is still returned. The old
+  wording claimed truncated raw data yields None, which the code never did.
+- Documented `raw_recovered` precisely: it counts "the raw advertisement gave us
+  the event and `manufacturer_data` did not", which covers both a different block
+  and no Laird block at all.
+- Regression tests for cases the implementation handled but nothing pinned:
+  `length == 0` padding, a length field overflowing the buffer, every truncation
+  of the raw bytes *after* the event completes, a raw event with no Laird block in
+  `manufacturer_data`, and a passive-scanner advertisement where both sources
+  agree (asserting `raw_recovered == 0`).
+- README: documented that initial discovery still matches on `manufacturer_data`
+  via the manifest's `manufacturer_data_start`, and why widening that matcher was
+  rejected.
+
 ## 0.2.0 (2026-07-28)
 
 ### Fixed

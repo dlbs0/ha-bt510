@@ -7,7 +7,10 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.bt610.const import CONF_SEEN_EVENT_TYPES, DOMAIN
 from tests.conftest import ADDRESS, make_bleak_service_info, make_service_info
+from habluetooth import BluetoothServiceInfoBleak
+
 from tests.test_parser import (
+    ADV_IND,
     COMBINED_AD,
     SCAN_RSP,
     SCAN_RSP_MANUFACTURER_PAYLOAD,
@@ -190,3 +193,39 @@ async def test_raw_without_laird_event_falls_back_to_manufacturer_data(
                                raw=SCAN_RSP), None)
     await hass.async_block_till_done()
     assert entry.runtime_data.last_events[26].record_number == 55
+
+
+async def test_raw_event_counted_when_manufacturer_data_has_no_laird_block(
+        hass: HomeAssistant):
+    """Jos manufacturer_datassa ei ole 0x0077-lohkoa lainkaan, raw pelastaa.
+
+    Tämäkin lasketaan raw_recovered:iin: ilman raakadataa tämä mainos olisi
+    hylätty kokonaan. Laskurin merkitys on "raw antoi eventin, dict ei".
+    """
+    entry = _entry()
+    cb = await _setup(hass, entry)
+    si = BluetoothServiceInfoBleak(
+        "BT610", ADDRESS, -50, {}, {}, [], "AA:BB:CC:DD:EE:FF",
+        None, None, False, 0.0, None, COMBINED_AD,
+    )
+    cb(si, None)
+    await hass.async_block_till_done()
+    rt = entry.runtime_data
+    assert rt.last_events[26].record_number == 9377
+    assert rt.counters["parsed"] == 1
+    assert rt.counters["raw_recovered"] == 1
+
+
+async def test_no_raw_recovery_counted_when_dict_already_correct(
+        hass: HomeAssistant):
+    """Passiivinen skanneri: dict ja raw sisältävät saman eventin."""
+    entry = _entry()
+    cb = await _setup(hass, entry)
+    # ADV_IND = flags(3) + [len][0xFF][company 2B] + payload -> payload alkaa 7:stä
+    event_payload = ADV_IND[7:]
+    assert len(event_payload) == 24
+    cb(make_bleak_service_info(payload=event_payload, raw=ADV_IND), None)
+    await hass.async_block_till_done()
+    rt = entry.runtime_data
+    assert rt.last_events[26].record_number == 9377
+    assert rt.counters["raw_recovered"] == 0

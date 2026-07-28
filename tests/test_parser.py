@@ -118,9 +118,27 @@ def test_no_event_block_for_none_or_empty():
 
 
 @pytest.mark.parametrize("cut", range(1, 31))
-def test_truncated_ad_structures_never_raise(cut):
-    """Katkaistu raakadata ei saa nostaa poikkeusta BT-stackin sisällä."""
-    assert find_sensor_payload(COMBINED_AD[:cut]) in (None, find_sensor_payload(ADV_IND))
+def test_truncation_before_event_completes_returns_none(cut):
+    """Katkaistu rakenne: ei arvausta eikä poikkeusta, vain None."""
+    assert find_sensor_payload(COMBINED_AD[:cut]) is None
+
+
+@pytest.mark.parametrize("cut", range(31, len(COMBINED_AD) + 1))
+def test_truncation_after_event_still_returns_event(cut):
+    """Kokonainen eventti kelpaa vaikka perässä oleva SCAN_RSP olisi katkaistu."""
+    ev = parse(find_sensor_payload(COMBINED_AD[:cut]))
+    assert isinstance(ev, Bt610Event) and ev.record_number == 9377
+
+
+def test_zero_length_field_ends_the_walk():
+    """AD-tayte (length=0) paattaa kavelyn; sen jalkeista ei lueta."""
+    assert find_sensor_payload(b"\x00" + ADV_IND) is None
+    assert find_sensor_payload(ADV_IND + b"\x00" * 8) is not None
+
+
+def test_length_field_overflowing_buffer_returns_none():
+    """Ylipitka length-kentta ei saa lukea puskurin ohi."""
+    assert find_sensor_payload(bytes([200, 0xFF]) + b"\x77\x00" + GOLDEN) is None
 
 
 def test_ignores_other_company_ids():
