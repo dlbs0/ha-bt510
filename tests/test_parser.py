@@ -4,7 +4,12 @@ import struct
 
 import pytest
 
-from custom_components.bt610.parser import Bt610Event, ParseFailure, parse
+from custom_components.bt610.parser import (
+    Bt610Event,
+    ParseFailure,
+    find_sensor_payload,
+    parse,
+)
 
 # Real captured frame: CURRENT_3, rec 42676, epoch 1784788013, ~0.0569 A
 GOLDEN = bytes.fromhex("0100000003c01fb12468b7d51cb4a62db4616aee0e693d00")
@@ -63,3 +68,69 @@ def test_rejects_non_finite(bad):
 def test_embedded_mac_is_reversed_bytes():
     ev = parse(build_frame(mac=bytes.fromhex("665544332211")))
     assert ev.embedded_mac == "11:22:33:44:55:66"
+
+
+# --- raakamainoksen AD-rakenteet -------------------------------------------
+# Oikea kaappaus (nRF Connect, 2026-07-28 22:17): laite lähettää KAKSI PDU:ta,
+# molemmissa manufacturer data Company ID 0x0077:
+#   ADV_IND  (31 B = BLE legacy -maksimi): flags + 24 B sensorieventti proto 0x0001
+#   SCAN_RSP (24 B):                        13 B täyte proto 0x0003 + nimi "BT610"
+# manufacturer_data on dict {company_id: bytes} -> myöhempi voittaa, joten
+# yhdistetystä näkymästä HA palauttaa TÄYTTEEN eikä eventtiä.
+COMBINED_AD = bytes.fromhex(
+    "0201061BFF77000100000003C01FB12468B7D51AA1243300696A33CB2E3D00"
+    "10FF770003000100020003000400000000"
+    "06094254363130"
+)
+ADV_IND = COMBINED_AD[:31]
+SCAN_RSP = COMBINED_AD[31:]
+SCAN_RSP_MANUFACTURER_PAYLOAD = bytes.fromhex("03000100020003000400000000")
+
+
+def test_scan_response_and_adv_ind_split_at_31_bytes():
+    """Suojaa golden-datan rakenne: ADV_IND on tasan legacy-maksimi."""
+    assert len(ADV_IND) == 31
+    assert len(SCAN_RSP) == 24
+
+
+def test_finds_event_block_in_merged_advertisement():
+    """Yhdistetystä ADV+SCAN_RSP:stä pitää löytyä sensorieventti, ei täyte."""
+    payload = find_sensor_payload(COMBINED_AD)
+    ev = parse(payload)
+    assert isinstance(ev, Bt610Event)
+    assert ev.record_type == 26
+    assert ev.record_number == 9377
+    assert ev.value == pytest.approx(0.04267, abs=1e-5)
+
+
+def test_finds_event_block_in_adv_ind_alone():
+    ev = parse(find_sensor_payload(ADV_IND))
+    assert isinstance(ev, Bt610Event) and ev.record_number == 9377
+
+
+def test_no_event_block_in_scan_response_alone():
+    assert find_sensor_payload(SCAN_RSP) is None
+
+
+def test_no_event_block_for_none_or_empty():
+    assert find_sensor_payload(None) is None
+    assert find_sensor_payload(b"") is None
+
+
+@pytest.mark.parametrize("cut", range(1, 31))
+def test_truncated_ad_structures_never_raise(cut):
+    """Katkaistu raakadata ei saa nostaa poikkeusta BT-stackin sisällä."""
+    assert find_sensor_payload(COMBINED_AD[:cut]) in (None, find_sensor_payload(ADV_IND))
+
+
+def test_ignores_other_company_ids():
+    """Toisen valmistajan lohko ei kelpaa vaikka näyttäisi proto 0x0001:ltä."""
+    frame = build_frame()
+    apple = bytes([len(frame) + 3, 0xFF]) + b"\x4c\x00" + frame
+    assert find_sensor_payload(b"\x02\x01\x06" + apple) is None
+
+
+def test_scan_response_filler_is_unsupported_protocol_not_malformed():
+    """13 B täyte on tunnettu proto 0x0003, ei rikkinäinen freimi."""
+    r = parse(SCAN_RSP_MANUFACTURER_PAYLOAD)
+    assert isinstance(r, ParseFailure) and r.reason == "unsupported_protocol"

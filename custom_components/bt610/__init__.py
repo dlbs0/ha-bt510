@@ -25,7 +25,7 @@ from .const import (
     RESET_EVENT_TYPES,
     SENSOR_EVENT_TYPES,
 )
-from .parser import Bt610Event, ParseFailure, parse
+from .parser import Bt610Event, ParseFailure, find_sensor_payload, parse
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SENSOR]
@@ -42,7 +42,7 @@ class Bt610Runtime:
     last_rssi: int | None = None
     last_source: str | None = None
     counters: dict[str, int] = field(default_factory=lambda: {
-        "parsed": 0, "deduped": 0, "unsupported_protocol": 0,
+        "parsed": 0, "deduped": 0, "unsupported_protocol": 0, "raw_recovered": 0,
         "malformed": 0, "unknown_type": 0})
     last_frames: deque[str] = field(default_factory=lambda: deque(maxlen=10))
     dedup: OrderedDict[tuple[int, int, int], float] = field(
@@ -110,6 +110,18 @@ def _handle_advertisement(
     service_info: BluetoothServiceInfoBleak,
 ) -> None:
     payload = service_info.manufacturer_data.get(LAIRD_MANUFACTURER_ID)
+    # The device splits its data across ADV_IND (proto 0x0001 sensor event) and
+    # SCAN_RSP (proto 0x0003 filler + name), both under company ID 0x0077. Since
+    # manufacturer_data is keyed by company ID it can only hold one of them, and
+    # which one depends on arrival order under active scanning. Reading the event
+    # out of the raw advertisement makes SCAN_RSP purely optional extra data.
+    # raw is None on backends that do not forward it (local HCI adapters), so
+    # manufacturer_data stays the fallback.
+    from_raw = find_sensor_payload(getattr(service_info, "raw", None))
+    if from_raw is not None:
+        if payload != from_raw:
+            runtime.counters["raw_recovered"] += 1
+        payload = from_raw
     if payload is None:
         return
     runtime.available = True

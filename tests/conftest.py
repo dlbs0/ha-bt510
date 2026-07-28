@@ -4,6 +4,7 @@ import pytest
 #   .venv/bin/python -c "from homeassistant.helpers.service_info.bluetooth import BluetoothServiceInfo"
 # Tämä on nykyinen (2025+) sijainti; jos pinnattu versio eroaa, käytä
 # home_assistant_bluetooth.BluetoothServiceInfo tai components.bluetooth-polkua.
+from habluetooth import BluetoothServiceInfoBleak
 from homeassistant.helpers.service_info.bluetooth import BluetoothServiceInfo
 
 from tests.test_parser import GOLDEN, build_frame
@@ -39,4 +40,20 @@ def make_service_info(payload: bytes = GOLDEN, address: str = ADDRESS,
         name=name, address=address, rssi=rssi,
         manufacturer_data={119: payload}, service_data={}, service_uuids=[],
         source=source,
+    )
+
+
+def make_bleak_service_info(payload: bytes, raw: bytes | None,
+                            address: str = ADDRESS, name: str = "BT610",
+                            rssi: int = -67,
+                            source: str = "AA:BB:CC:DD:EE:FF"
+                            ) -> BluetoothServiceInfoBleak:
+    """Kuin make_service_info mutta kantaa raakamainoksen (`raw`).
+
+    Vain BluetoothServiceInfoBleak:issa on `raw`; ESPHome- ja Shelly-skannerit
+    täyttävät sen, paikallinen HCI-adapteri ei.
+    """
+    return BluetoothServiceInfoBleak(
+        name, address, rssi, {119: payload}, {}, [], source,
+        None, None, False, 0.0, None, raw,
     )

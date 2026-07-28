@@ -6,8 +6,13 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from custom_components.bt610.const import CONF_SEEN_EVENT_TYPES, DOMAIN
-from tests.conftest import ADDRESS, make_service_info
-from tests.test_parser import build_frame
+from tests.conftest import ADDRESS, make_bleak_service_info, make_service_info
+from tests.test_parser import (
+    COMBINED_AD,
+    SCAN_RSP,
+    SCAN_RSP_MANUFACTURER_PAYLOAD,
+    build_frame,
+)
 
 
 def _entry() -> MockConfigEntry:
@@ -140,3 +145,48 @@ async def test_remove_entry_rediscovers(hass: HomeAssistant):
         await hass.config_entries.async_remove(entry.entry_id)
         await hass.async_block_till_done()
     rediscover.assert_called_once_with(hass, ADDRESS)
+
+
+async def test_merged_advertisement_recovers_event_from_raw(hass: HomeAssistant):
+    """Aktiivinen skannaus: manufacturer_data kantaa SCAN_RSP:n täytettä.
+
+    HA:n dict {company_id: bytes} pitää vain yhtä 0x0077-lohkoa, ja yhdistetystä
+    ADV+SCAN_RSP-näkymästä se on 13 tavun proto 0x0003 -täyte. Sensorieventti on
+    silti raakamainoksessa -> se pitää löytää sieltä.
+    """
+    entry = _entry()
+    cb = await _setup(hass, entry)
+    cb(make_bleak_service_info(payload=SCAN_RSP_MANUFACTURER_PAYLOAD,
+                               raw=COMBINED_AD), None)
+    await hass.async_block_till_done()
+    rt = entry.runtime_data
+    assert rt.last_events[26].record_number == 9377
+    assert rt.counters["parsed"] == 1
+    assert rt.counters["malformed"] == 0
+    assert rt.counters["unsupported_protocol"] == 0
+    # Kertoo kentällä kuinka usein manufacturer_data olisi antanut väärän lohkon.
+    assert rt.counters["raw_recovered"] == 1
+
+
+async def test_scan_response_without_raw_is_not_counted_malformed(hass: HomeAssistant):
+    """Ilman raakadataa täyte on tunnettu proto 0x0003, ei rikkinäinen freimi."""
+    entry = _entry()
+    cb = await _setup(hass, entry)
+    cb(make_service_info(payload=SCAN_RSP_MANUFACTURER_PAYLOAD), None)
+    await hass.async_block_till_done()
+    rt = entry.runtime_data
+    assert rt.counters["unsupported_protocol"] == 1
+    assert rt.counters["malformed"] == 0
+    assert not rt.last_events
+
+
+async def test_raw_without_laird_event_falls_back_to_manufacturer_data(
+        hass: HomeAssistant):
+    """Jos raw ei sisällä eventtiä, manufacturer_data on yhä lähde."""
+    entry = _entry()
+    cb = await _setup(hass, entry)
+    cb(make_bleak_service_info(payload=build_frame(record_type=26,
+                                                   record_number=55),
+                               raw=SCAN_RSP), None)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.last_events[26].record_number == 55

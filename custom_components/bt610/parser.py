@@ -15,8 +15,11 @@ import struct
 from dataclasses import dataclass
 from typing import Literal
 
+from .const import LAIRD_MANUFACTURER_ID
+
 MIN_FRAME_LEN = 23
 PROTOCOL_ID = 0x0001
+AD_TYPE_MANUFACTURER_DATA = 0xFF
 
 FailureReason = Literal["too_short", "unsupported_protocol", "not_finite"]
 
@@ -36,11 +39,52 @@ class ParseFailure:
     reason: FailureReason
 
 
+def find_sensor_payload(raw: bytes | None) -> bytes | None:
+    """Return the Laird sensor-event payload found in a raw advertisement.
+
+    The device splits its data across two PDUs, both using company ID 0x0077:
+    ADV_IND (exactly 31 bytes, the legacy maximum) carries the proto 0x0001
+    sensor event, while SCAN_RSP carries a constant proto 0x0003 filler plus the
+    local name. `manufacturer_data` is a dict keyed by company ID, so a view
+    merged from both PDUs keeps only one of them - and which one depends on
+    arrival order. Walking the AD structures ourselves makes the event the only
+    thing we depend on: SCAN_RSP becomes optional extra information.
+
+    Returns None when raw data is unavailable, truncated, or carries no event;
+    callers then fall back to `manufacturer_data`.
+    """
+    if not raw:
+        return None
+    i, end = 0, len(raw)
+    while i < end:
+        length = raw[i]
+        if length == 0:  # end-of-data padding
+            break
+        field_end = i + 1 + length
+        if field_end > end:  # truncated structure: stop rather than guess
+            break
+        if raw[i + 1] == AD_TYPE_MANUFACTURER_DATA:
+            data = raw[i + 2:field_end]
+            if (len(data) >= 2
+                    and int.from_bytes(data[0:2], "little")
+                    == LAIRD_MANUFACTURER_ID):
+                payload = data[2:]
+                if (len(payload) >= MIN_FRAME_LEN
+                        and int.from_bytes(payload[0:2], "little") == PROTOCOL_ID):
+                    return payload
+        i = field_end
+    return None
+
+
 def parse(payload: bytes) -> Bt610Event | ParseFailure:
+    # Protocol before length: the 13-byte proto 0x0003 SCAN_RSP frame is a known
+    # frame type we deliberately ignore, not a malformed one. Classifying it as
+    # too_short made a normal device behaviour look like corruption.
+    if (len(payload) >= 2
+            and int.from_bytes(payload[0:2], "little") != PROTOCOL_ID):
+        return ParseFailure("unsupported_protocol")
     if len(payload) < MIN_FRAME_LEN:
         return ParseFailure("too_short")
-    if int.from_bytes(payload[0:2], "little") != PROTOCOL_ID:
-        return ParseFailure("unsupported_protocol")
     (value,) = struct.unpack_from("<f", payload, 19)
     if not math.isfinite(value):
         return ParseFailure("not_finite")
