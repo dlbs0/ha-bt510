@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Forked to the Laird BT510: domain `bt510`. The event datum is now a 16-bit
+  value (temperature signed, hundredths of a degree C; other records unsigned)
+  instead of the BT610 float32.
+- Entities: temperature, battery voltage, raw magnet and movement. BT610-only
+  channels (current, voltage, ultrasonic, pressure) removed.
+- Layout verified on a real BT510: temperature (s16, 0.01 C), battery (u16, mV)
+  and movement records; captured frames are used as test fixtures.
+
 ## 0.2.1 (2026-07-28)
 
 Follow-up to the 0.2.0 review. No behaviour changes; accuracy and coverage.

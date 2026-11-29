@@ -1,6 +1,6 @@
 {
-  "domain": "bt610",
-  "name": "Laird BT610",
+  "domain": "bt510",
+  "name": "Laird BT510",
   "bluetooth": [
     {
       "manufacturer_id": 119,
@@ -8,12 +8,12 @@
       "connectable": false
     }
   ],
-  "codeowners": ["@hongell"],
+  "codeowners": ["@dlbs0"],
   "config_flow": true,
   "dependencies": ["bluetooth_adapters"],
-  "documentation": "https://github.com/hongell/ha-bt610",
+  "documentation": "https://github.com/dlbs0/ha-bt510",
   "integration_type": "device",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/hongell/ha-bt610/issues",
+  "issue_tracker": "https://github.com/dlbs0/ha-bt510/issues",
   "version": "0.2.1"
 }

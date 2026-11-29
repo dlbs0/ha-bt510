@@ -4,7 +4,7 @@ from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.bt610.const import DOMAIN
+from custom_components.bt510.const import DOMAIN
 from tests.conftest import ADDRESS, make_service_info
 from tests.test_parser import build_frame
 
@@ -14,7 +14,7 @@ async def test_bluetooth_discovery_creates_entry(hass: HomeAssistant):
         DOMAIN, context={"source": SOURCE_BLUETOOTH}, data=make_service_info())
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "bluetooth_confirm"
-    with patch("custom_components.bt610.async_setup_entry", return_value=True):
+    with patch("custom_components.bt510.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], user_input={})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -49,7 +49,7 @@ async def test_duplicate_discovery_aborts(hass: HomeAssistant):
 
 
 async def test_user_flow_no_devices(hass: HomeAssistant):
-    with patch("custom_components.bt610.config_flow."
+    with patch("custom_components.bt510.config_flow."
                "bluetooth.async_discovered_service_info", return_value=[]):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": SOURCE_USER})
@@ -58,13 +58,13 @@ async def test_user_flow_no_devices(hass: HomeAssistant):
 
 
 async def test_user_flow_lists_and_creates(hass: HomeAssistant):
-    with patch("custom_components.bt610.config_flow."
+    with patch("custom_components.bt510.config_flow."
                "bluetooth.async_discovered_service_info",
                return_value=[make_service_info()]):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": SOURCE_USER})
         assert result["type"] is FlowResultType.FORM
-        with patch("custom_components.bt610.async_setup_entry", return_value=True):
+        with patch("custom_components.bt510.async_setup_entry", return_value=True):
             result = await hass.config_entries.flow.async_configure(
                 result["flow_id"], user_input={"address": ADDRESS})
     assert result["type"] is FlowResultType.CREATE_ENTRY

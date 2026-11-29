@@ -1,31 +1,34 @@
-"""Pure parser for Laird BT610 BLE advertisement frames (protocol 0x0001).
+"""Pure parser for Laird BT510 BLE advertisement frames (protocol 0x0001).
 
 Frame layout after the 0x0077 company ID (which HA strips):
 proto u16 LE | networkId u16 | flags u16 | BLE MAC 6B reversed |
-recordType u8 | recordNumber u16 LE | epoch u32 LE | data float32 LE | reserved u8
+recordType u8 | recordNumber u16 LE | epoch u32 LE | data 16 bit LE | reserved
 
-Source: LairdCP/zephyr_lib ble_common headers + frames captured from a real
-device. Minimum accepted length is 23 bytes: the trailing reserved byte is
-not needed; extra trailing bytes are tolerated for forward compatibility.
+The BT510 carries a 16-bit event datum where the BT610 carries a float32 at the
+same offset (19). Temperature records are signed hundredths of a degree C; all
+other records are unsigned (battery in mV, magnet/movement state).
+
+Source: LairdCP/zephyr_lib ble_common headers (lcz_sensor_event.h) and the
+Sentrius BT510 user guide. Minimum accepted length is 23 bytes (data plus the
+reserved bytes); extra trailing bytes are tolerated for forward compatibility.
 """
 from __future__ import annotations
 
-import math
 import struct
 from dataclasses import dataclass
 from typing import Literal
 
-from .const import LAIRD_MANUFACTURER_ID
+from .const import LAIRD_MANUFACTURER_ID, TEMPERATURE_EVENT_TYPES
 
 MIN_FRAME_LEN = 23
 PROTOCOL_ID = 0x0001
 AD_TYPE_MANUFACTURER_DATA = 0xFF
 
-FailureReason = Literal["too_short", "unsupported_protocol", "not_finite"]
+FailureReason = Literal["too_short", "unsupported_protocol"]
 
 
 @dataclass(frozen=True, slots=True)
-class Bt610Event:
+class Bt510Event:
     embedded_mac: str
     flags: int
     record_type: int
@@ -79,7 +82,7 @@ def find_sensor_payload(raw: bytes | None) -> bytes | None:
     return None
 
 
-def parse(payload: bytes) -> Bt610Event | ParseFailure:
+def parse(payload: bytes) -> Bt510Event | ParseFailure:
     # Protocol before length: the 13-byte proto 0x0003 SCAN_RSP frame is a known
     # frame type we deliberately ignore, not a malformed one. Classifying it as
     # too_short made a normal device behaviour look like corruption.
@@ -88,13 +91,17 @@ def parse(payload: bytes) -> Bt610Event | ParseFailure:
         return ParseFailure("unsupported_protocol")
     if len(payload) < MIN_FRAME_LEN:
         return ParseFailure("too_short")
-    (value,) = struct.unpack_from("<f", payload, 19)
-    if not math.isfinite(value):
-        return ParseFailure("not_finite")
-    return Bt610Event(
+    record_type = payload[12]
+    if record_type in TEMPERATURE_EVENT_TYPES:
+        (raw_value,) = struct.unpack_from("<h", payload, 19)
+        value = raw_value / 100
+    else:
+        (raw_value,) = struct.unpack_from("<H", payload, 19)
+        value = float(raw_value)
+    return Bt510Event(
         embedded_mac=":".join(f"{b:02X}" for b in payload[11:5:-1]),
         flags=int.from_bytes(payload[4:6], "little"),
-        record_type=payload[12],
+        record_type=record_type,
         record_number=int.from_bytes(payload[13:15], "little"),
         epoch=int.from_bytes(payload[15:19], "little"),
         value=value,

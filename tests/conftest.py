@@ -34,7 +34,7 @@ def auto_mock_bluetooth(mock_bluetooth):
 
 
 def make_service_info(payload: bytes = GOLDEN, address: str = ADDRESS,
-                      name: str = "BT610", rssi: int = -67,
+                      name: str = "BT510", rssi: int = -67,
                       source: str = "AA:BB:CC:DD:EE:FF") -> BluetoothServiceInfo:
     return BluetoothServiceInfo(
         name=name, address=address, rssi=rssi,
@@ -44,7 +44,7 @@ def make_service_info(payload: bytes = GOLDEN, address: str = ADDRESS,
 
 
 def make_bleak_service_info(payload: bytes, raw: bytes | None,
-                            address: str = ADDRESS, name: str = "BT610",
+                            address: str = ADDRESS, name: str = "BT510",
                             rssi: int = -67,
                             source: str = "AA:BB:CC:DD:EE:FF"
                             ) -> BluetoothServiceInfoBleak:

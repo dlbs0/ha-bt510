@@ -1,15 +1,15 @@
-"""Diagnostics for BT610."""
+"""Diagnostics for BT510."""
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from . import Bt610ConfigEntry
+from . import Bt510ConfigEntry
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: Bt610ConfigEntry
+    hass: HomeAssistant, entry: Bt510ConfigEntry
 ) -> dict[str, Any]:
     rt = entry.runtime_data
     return {

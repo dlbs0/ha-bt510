@@ -1,55 +1,46 @@
-# Laird BT610 for Home Assistant
+# Laird BT510 for Home Assistant
 
-A Home Assistant custom integration for the [Laird/Ezurio Sentrius BT610](https://www.ezurio.com/) BLE I/O sensor. It passively parses the BT610's Bluetooth Low Energy advertisement frames (protocol `0x0001`) — no pairing, no connection, and no dedicated adapter required. Any Bluetooth proxy or adapter already known to Home Assistant's `bluetooth` integration (ESPHome BT proxy, USB adapter, etc.) is enough to receive data.
+A Home Assistant custom integration for the [Laird/Ezurio Sentrius BT510](https://www.ezurio.com/) BLE multi-sensor. It passively parses the BT510's Bluetooth Low Energy advertisements (protocol `0x0001`): no pairing, no connection and no dedicated adapter. Any Bluetooth proxy or adapter known to Home Assistant's `bluetooth` integration is enough.
+
+This project is a fork of [hongell/ha-bt610](https://github.com/hongell/ha-bt610), the original Home Assistant integration for the Laird BT610. The structure, advertisement handling (raw AD-structure walk, dedup, dynamic entities) and much of the code come from that project and its author, and it is released under the same MIT licence. The BT510 uses the same advertisement header but carries a **16-bit** event datum where the BT610 carries a float32, so the two are not interchangeable.
+
+> **AI-assisted development.** The adaptation from the BT610 to the BT510 was developed with the help of an AI coding assistant (Claude Code). The packet layout was checked against frames captured from a real BT510, but the code has limited testing, so please report (or fix) problems.
+
+This is an unofficial, community project. It is not affiliated with, endorsed by or supported by Laird Connectivity or Ezurio. "Laird", "Ezurio", "Sentrius" and "BT510" are trademarks of their respective owners and are used here only to identify the supported device.
 
 ## Features
 
-- **Passive advertisement parsing** — reads the BT610's manufacturer-specific BLE advertisements via Home Assistant's Bluetooth stack. No active connection to the device is made or required.
-- **Dynamic sensors per configured channel** — entities are created on the fly as the integration observes advertisement record types from the device, so only the channels you have actually configured on the BT610 show up:
-  - Current, channels 1–4 (A)
-  - Temperature, channels 1–4, plus the base temperature record (°C)
-  - Battery voltage (V)
-- **Raw sensors (disabled by default)** — voltage, ultrasonic, and pressure channels are exposed as raw, unitless values because their scaling has not yet been verified against real hardware. They can be enabled manually in the entity settings once you've confirmed the conversion for your channel configuration.
-- **RSSI diagnostic sensor (disabled by default)** — the received signal strength of the last advertisement, exposed as a diagnostic entity. Can be enabled manually in the entity settings.
-- **Bluetooth discovery** — the device is found automatically as soon as a proxy/adapter sees its advertisements; it can also be added manually.
-- **Diagnostics** — config entry diagnostics download with the device MAC address and any embedded MACs in captured frames redacted.
+- **Temperature** (°C): signed, hundredths of a degree.
+- **Battery voltage** (V): from the battery good/bad records, reported in mV by the device.
+- **Magnet and movement (raw, disabled by default)**: unitless state values; enable them in the entity settings.
+- **RSSI diagnostic sensor (disabled by default).**
+- **Bluetooth discovery** and manual add by address.
+- **Diagnostics download** with MAC addresses redacted.
+
+Sensors appear once the integration has seen a record of that type, so only what the device actually broadcasts is created.
 
 ## Installation
 
-### Via HACS (recommended)
+HACS → Custom repositories → add this repository as an **Integration** → install "Laird BT510" → restart Home Assistant. Or copy `custom_components/bt510` into your Home Assistant `custom_components` directory.
 
-1. HACS → the three-dot menu → **Custom repositories**.
-2. Add `https://github.com/hongell/ha-bt610` as an **Integration**.
-3. Find "Laird BT610" in HACS and install it.
-4. Restart Home Assistant.
-5. The device is discovered automatically once it advertises within range of a Bluetooth proxy or adapter. If it doesn't show up as a discovery, add it manually: **Settings → Devices & Services → Add Integration → Laird BT610**.
-
-### Manual
-
-Copy `custom_components/bt610` into your Home Assistant `custom_components` directory and restart Home Assistant.
+If you previously added the BT510 through the BT610 integration, remove that entry first: it is the same device and would otherwise be duplicated.
 
 ## Device configuration
 
-The BT610's channels (input type per channel, read/broadcast interval, etc.) are **not** configured through Home Assistant. Configure them with the official **Sentrius BT610** mobile app (BLE connection to the device), the same way you would set it up standalone.
+Configure the BT510 (sensor interval, alarms, advertising) with the official Sentrius mobile app. The BT510 does not advertise while the app is connected, so updates pause until it disconnects.
 
-This has one important consequence: **the BT610 does not send advertisements while the mobile app is connected to it.** Home Assistant will stop receiving updates for as long as the app session is open, and will resume automatically once it disconnects.
+## Limitations
 
-Sensors for a given channel only appear in Home Assistant after the integration has seen at least one advertisement carrying that channel's record type — i.e. after the channel has been enabled on the device and it has broadcast at least once.
-
-## Limitations (v1)
-
-- Only advertisement protocol `0x0001` is supported. Protocol `0x0003` and coded PHY (long-range) advertisements are not parsed.
-- The BT510 is not supported (different sensor set/behavior), even though it shares the same manufacturer ID and, for some frames, protocol.
-- Event/alarm, button, and tamper record types are received but not exposed as entities in v1 — only measurement record types (current, temperature, voltage, ultrasonic, pressure) and battery voltage are turned into sensors.
-- Battery status is exposed as a voltage sensor only; the device's own good/bad battery classification is not surfaced as a separate entity.
-- **Initial discovery still goes through `manufacturer_data`,** not the raw advertisement: the manifest matcher requires the 0x0077 payload to start with `01 00`. Since v0.2.0 an already-configured device reads its events from the raw advertisement and no longer cares which PDU won the company-ID slot, but the very first discovery can still be delayed on a scanner that only ever surfaces the SCAN_RSP (proto 0x0003) view. Widening the matcher to any 0x0077 advertisement was considered and rejected: it would also match Laird devices this integration does not support (BT510). Workaround if discovery does not fire: add the integration manually by address.
+- Only advertisement protocol `0x0001` is parsed. Protocol `0x0003` (the SCAN_RSP filler) and coded PHY advertisements are ignored.
+- Temperature alarm, button, reset and other event records are received but not exposed as entities.
+- The 16-bit data layout is verified against frames captured from a real BT510 (temperature, battery and movement). Other firmware versions have not been tested; if values look wrong, download the diagnostics (`last_frames`) and open an issue.
+- Initial discovery matches on `manufacturer_data` starting with `01 00`. If discovery does not fire, add the integration manually by address.
 
 ## Credits and sources
 
-Frame layout and record type numbering were derived from:
-
-- [LairdCP/zephyr_lib](https://github.com/LairdCP/zephyr_lib) — `ble_common/include/lcz_sensor_event.h` (event/record type enum)
-- The Laird/Ezurio Sentrius BT610 user manual
+- [hongell/ha-bt610](https://github.com/hongell/ha-bt610): the original BT610 integration this project is forked from
+- [LairdCP/zephyr_lib](https://github.com/LairdCP/zephyr_lib): `lcz_sensor_event.h` (event type enum)
+- The Laird/Ezurio Sentrius BT510 user guide
 
 ## License
 

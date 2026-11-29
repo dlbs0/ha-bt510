@@ -1,4 +1,4 @@
-"""Laird BT610 BLE advertisement integration."""
+"""Laird BT510 BLE advertisement integration."""
 from __future__ import annotations
 
 import logging
@@ -25,7 +25,7 @@ from .const import (
     RESET_EVENT_TYPES,
     SENSOR_EVENT_TYPES,
 )
-from .parser import Bt610Event, ParseFailure, find_sensor_payload, parse
+from .parser import Bt510Event, ParseFailure, find_sensor_payload, parse
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.SENSOR]
@@ -34,11 +34,11 @@ DEDUP_MAX = 128
 
 
 @dataclass
-class Bt610Runtime:
+class Bt510Runtime:
     address: str
     available: bool = True
     seen_types: set[int] = field(default_factory=set)
-    last_events: dict[int, Bt610Event] = field(default_factory=dict)
+    last_events: dict[int, Bt510Event] = field(default_factory=dict)
     last_rssi: int | None = None
     last_source: str | None = None
     counters: dict[str, int] = field(default_factory=lambda: {
@@ -52,7 +52,7 @@ class Bt610Runtime:
     last_error_log: float = 0.0            # rate-limit for exception logging
 
 
-type Bt610ConfigEntry = ConfigEntry[Bt610Runtime]
+type Bt510ConfigEntry = ConfigEntry[Bt510Runtime]
 
 
 def signal_new_type(entry: ConfigEntry) -> str:
@@ -63,8 +63,8 @@ def signal_update(entry: ConfigEntry) -> str:
     return f"{DOMAIN}_{entry.entry_id}_upd"
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: Bt610ConfigEntry) -> bool:
-    runtime = Bt610Runtime(address=entry.data[CONF_ADDRESS])
+async def async_setup_entry(hass: HomeAssistant, entry: Bt510ConfigEntry) -> bool:
+    runtime = Bt510Runtime(address=entry.data[CONF_ADDRESS])
     runtime.seen_types = set(entry.data.get(CONF_SEEN_EVENT_TYPES, []))
     entry.runtime_data = runtime
 
@@ -81,7 +81,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: Bt610ConfigEntry) -> boo
             now = time.monotonic()
             if now - runtime.last_error_log > 300:
                 runtime.last_error_log = now
-                _LOGGER.exception("Unexpected error handling BT610 advertisement")
+                _LOGGER.exception("Unexpected error handling BT510 advertisement")
 
     @callback
     def _async_unavailable(service_info: BluetoothServiceInfoBleak) -> None:
@@ -105,8 +105,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: Bt610ConfigEntry) -> boo
 @callback
 def _handle_advertisement(
     hass: HomeAssistant,
-    entry: Bt610ConfigEntry,
-    runtime: Bt610Runtime,
+    entry: Bt510ConfigEntry,
+    runtime: Bt510Runtime,
     service_info: BluetoothServiceInfoBleak,
 ) -> None:
     payload = service_info.manufacturer_data.get(LAIRD_MANUFACTURER_ID)
@@ -162,7 +162,7 @@ def _handle_advertisement(
 
     if result.record_type not in SENSOR_EVENT_TYPES:
         runtime.counters["unknown_type"] += 1
-        _LOGGER.debug("Unhandled BT610 record type %s: %s",
+        _LOGGER.debug("Unhandled BT510 record type %s: %s",
                       result.record_type, payload.hex())
         async_dispatcher_send(hass, signal_update(entry))
         return
@@ -179,10 +179,10 @@ def _handle_advertisement(
     async_dispatcher_send(hass, signal_update(entry))
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: Bt610ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: Bt510ConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def async_remove_entry(hass: HomeAssistant, entry: Bt610ConfigEntry) -> None:
+async def async_remove_entry(hass: HomeAssistant, entry: Bt510ConfigEntry) -> None:
     """Allow rediscovery after the entry is removed."""
     bluetooth.async_rediscover_address(hass, entry.data[CONF_ADDRESS])

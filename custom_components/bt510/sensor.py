@@ -1,4 +1,4 @@
-"""Dynamically created sensors for BT610 advertisement events."""
+"""Dynamically created sensors for BT510 advertisement events."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,7 +12,6 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
-    UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfTemperature,
 )
@@ -25,46 +24,24 @@ from homeassistant.helpers.device_registry import (
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import Bt610ConfigEntry, Bt610Runtime, signal_new_type, signal_update
+from . import Bt510ConfigEntry, Bt510Runtime, signal_new_type, signal_update
 from .const import (
     DOMAIN,
     EVENT_BATTERY_BAD,
     EVENT_BATTERY_GOOD,
-    EVENT_CURRENT_1,
-    EVENT_CURRENT_2,
-    EVENT_CURRENT_3,
-    EVENT_CURRENT_4,
-    EVENT_PRESSURE_1,
-    EVENT_PRESSURE_2,
+    EVENT_MAGNET,
+    EVENT_MOVEMENT,
     EVENT_TEMPERATURE,
-    EVENT_TEMPERATURE_1,
-    EVENT_TEMPERATURE_2,
-    EVENT_TEMPERATURE_3,
-    EVENT_TEMPERATURE_4,
-    EVENT_ULTRASONIC_1,
-    EVENT_VOLTAGE_1,
-    EVENT_VOLTAGE_2,
-    EVENT_VOLTAGE_3,
-    EVENT_VOLTAGE_4,
 )
 
 
 @dataclass(frozen=True, kw_only=True)
-class Bt610SensorDescription(SensorEntityDescription):
+class Bt510SensorDescription(SensorEntityDescription):
     multiplier: float = 1.0
 
 
-def _current(n: int) -> Bt610SensorDescription:
-    return Bt610SensorDescription(
-        key=f"current_{n}", translation_key=f"current_{n}",
-        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
-        device_class=SensorDeviceClass.CURRENT,
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=2)
-
-
-def _temperature(key: str) -> Bt610SensorDescription:
-    return Bt610SensorDescription(
+def _temperature(key: str) -> Bt510SensorDescription:
+    return Bt510SensorDescription(
         key=key, translation_key=key,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=SensorDeviceClass.TEMPERATURE,
@@ -72,13 +49,13 @@ def _temperature(key: str) -> Bt610SensorDescription:
         suggested_display_precision=1)
 
 
-def _raw(key: str) -> Bt610SensorDescription:
-    # Scaling unverified: raw float, no classes, disabled by default.
-    return Bt610SensorDescription(
+def _raw(key: str) -> Bt510SensorDescription:
+    # State/count value, meaning unverified: raw number, no classes, disabled by default.
+    return Bt510SensorDescription(
         key=key, translation_key=key, entity_registry_enabled_default=False)
 
 
-BATTERY = Bt610SensorDescription(
+BATTERY = Bt510SensorDescription(
     key="battery_voltage", translation_key="battery_voltage",
     native_unit_of_measurement=UnitOfElectricPotential.VOLT,
     device_class=SensorDeviceClass.VOLTAGE,
@@ -86,7 +63,7 @@ BATTERY = Bt610SensorDescription(
     entity_category=EntityCategory.DIAGNOSTIC,
     suggested_display_precision=3, multiplier=0.001)
 
-RSSI = Bt610SensorDescription(
+RSSI = Bt510SensorDescription(
     key="rssi", translation_key="rssi",
     native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     device_class=SensorDeviceClass.SIGNAL_STRENGTH,
@@ -94,25 +71,12 @@ RSSI = Bt610SensorDescription(
     entity_category=EntityCategory.DIAGNOSTIC,
     entity_registry_enabled_default=False)
 
-DESCRIPTIONS: dict[int, Bt610SensorDescription] = {
+DESCRIPTIONS: dict[int, Bt510SensorDescription] = {
     EVENT_TEMPERATURE: _temperature("temperature"),
-    EVENT_TEMPERATURE_1: _temperature("temperature_1"),
-    EVENT_TEMPERATURE_2: _temperature("temperature_2"),
-    EVENT_TEMPERATURE_3: _temperature("temperature_3"),
-    EVENT_TEMPERATURE_4: _temperature("temperature_4"),
-    EVENT_CURRENT_1: _current(1),
-    EVENT_CURRENT_2: _current(2),
-    EVENT_CURRENT_3: _current(3),
-    EVENT_CURRENT_4: _current(4),
     EVENT_BATTERY_GOOD: BATTERY,
     EVENT_BATTERY_BAD: BATTERY,
-    EVENT_VOLTAGE_1: _raw("voltage_1_raw"),
-    EVENT_VOLTAGE_2: _raw("voltage_2_raw"),
-    EVENT_VOLTAGE_3: _raw("voltage_3_raw"),
-    EVENT_VOLTAGE_4: _raw("voltage_4_raw"),
-    EVENT_ULTRASONIC_1: _raw("ultrasonic_raw"),
-    EVENT_PRESSURE_1: _raw("pressure_1_raw"),
-    EVENT_PRESSURE_2: _raw("pressure_2_raw"),
+    EVENT_MAGNET: _raw("magnet_raw"),
+    EVENT_MOVEMENT: _raw("movement_raw"),
 }
 # record_type -> description; several types may share one key (battery).
 KEY_TO_TYPES: dict[str, list[int]] = {}
@@ -122,24 +86,24 @@ for _t, _d in DESCRIPTIONS.items():
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: Bt610ConfigEntry,
+    entry: Bt510ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     runtime = entry.runtime_data
     created: set[str] = set()
 
-    def _entities_for(record_types: set[int]) -> list[Bt610Sensor]:
-        new: list[Bt610Sensor] = []
+    def _entities_for(record_types: set[int]) -> list[Bt510Sensor]:
+        new: list[Bt510Sensor] = []
         for rt in sorted(record_types):
             desc = DESCRIPTIONS.get(rt)
             if desc is None or desc.key in created:
                 continue
             created.add(desc.key)
-            new.append(Bt610Sensor(entry, runtime, desc))
+            new.append(Bt510Sensor(entry, runtime, desc))
         return new
 
     entities = _entities_for(runtime.seen_types)
-    entities.append(Bt610RssiSensor(entry, runtime, RSSI))
+    entities.append(Bt510RssiSensor(entry, runtime, RSSI))
     created.add(RSSI.key)
     async_add_entities(entities)
 
@@ -151,13 +115,13 @@ async def async_setup_entry(
         async_dispatcher_connect(hass, signal_new_type(entry), _async_new_type))
 
 
-class Bt610Sensor(RestoreSensor):
+class Bt510Sensor(RestoreSensor):
     _attr_has_entity_name = True
     _attr_should_poll = False
-    entity_description: Bt610SensorDescription
+    entity_description: Bt510SensorDescription
 
-    def __init__(self, entry: Bt610ConfigEntry, runtime: Bt610Runtime,
-                 description: Bt610SensorDescription) -> None:
+    def __init__(self, entry: Bt510ConfigEntry, runtime: Bt510Runtime,
+                 description: Bt510SensorDescription) -> None:
         self.entity_description = description
         self._entry = entry
         self._runtime = runtime
@@ -167,7 +131,7 @@ class Bt610Sensor(RestoreSensor):
             identifiers={(DOMAIN, mac)},
             connections={(CONNECTION_BLUETOOTH, runtime.address)},
             manufacturer="Laird Connectivity (Ezurio)",
-            model="Sentrius BT610",
+            model="Sentrius BT510",
             name=self._entry.title,
         )
 
@@ -202,7 +166,7 @@ class Bt610Sensor(RestoreSensor):
         return self._runtime.available
 
 
-class Bt610RssiSensor(Bt610Sensor):
+class Bt510RssiSensor(Bt510Sensor):
     def _refresh(self) -> None:
         if self._runtime.last_rssi is not None:
             self._attr_native_value = self._runtime.last_rssi
