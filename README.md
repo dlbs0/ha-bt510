@@ -2,15 +2,15 @@
 
 <img src="images/bt510.jpg" alt="A Laird Sentrius BT510 sensor" width="300">
 
-*Photo of the author's own BT510.*
+_The BT510._
 
 A Home Assistant custom integration for the [Laird/Ezurio Sentrius BT510](https://www.ezurio.com/) BLE multi-sensor. It passively parses the BT510's Bluetooth Low Energy advertisements (protocol `0x0001`): no pairing, no connection and no dedicated adapter. Any Bluetooth proxy or adapter known to Home Assistant's `bluetooth` integration is enough.
 
 This project is a fork of [hongell/ha-bt610](https://github.com/hongell/ha-bt610), the original Home Assistant integration for the Laird BT610. The structure, advertisement handling (raw AD-structure walk, dedup, dynamic entities) and much of the code come from that project and its author, and it is released under the same MIT licence. The BT510 uses the same advertisement header but carries a **16-bit** event datum where the BT610 carries a float32, so the two are not interchangeable.
 
-> **AI-assisted development.** The adaptation from the BT610 to the BT510 was developed with the help of an AI coding assistant (Claude Code). The packet layout was checked against frames captured from a real BT510, but the code has limited testing, so please report (or fix) problems.
-
 This is an unofficial, community project. It is not affiliated with, endorsed by or supported by Laird Connectivity or Ezurio. "Laird", "Ezurio", "Sentrius" and "BT510" are trademarks of their respective owners and are used here only to identify the supported device.
+
+> **AI-assisted development.** The adaptation from the BT610 to the BT510 was developed with the help of an AI coding assistant (Claude Code). The packet layout was checked against frames captured from a real BT510, but the code has limited testing, so please report (or fix) problems.
 
 ## Features
 
